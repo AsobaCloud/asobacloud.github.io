@@ -9,7 +9,7 @@ parent: "Edge Deployment"
 
 `ona_train.py` wraps the entire ML pipeline into one-line commands. It manages memory automatically — stopping non-essential containers before each operation and restarting them afterward.
 
-> This CLI is currently an **Asoba-internal / operator** tool that runs from a platform source checkout. Licensed customer bundles do not include the full `platform` repo path; for customer sites, coordinate training with Asoba support unless the customer has an operator-level support agreement.
+> This CLI requires an operator-level support agreement. Contact **support@asoba.co** if you need access to the training runtime for your edge deployment.
 
 ```bash
 python3 ~/platform/scripts/local/ona_train.py <command> --customer <name> [options]
@@ -121,13 +121,13 @@ The anomaly detection system uses a LeWorldModel (JEPA) — a Joint-Embedding Pr
 ### Build the training container
 
 ```bash
-docker compose -f ~/docker-compose.local.yml --profile ml-train build anomaly-model-train
+docker compose --profile ml-train build anomaly-model-train
 ```
 
 ### Run training
 
 ```bash
-docker compose -f ~/docker-compose.local.yml --profile ml-train run --rm \
+docker compose --profile ml-train run --rm \
   anomaly-model-train \
   --customer-id Sibaya \
   --asset-id INV-1000000054495190
@@ -147,6 +147,24 @@ export TELEMETRY_BACKEND=postgres
 export CONTROL_PLANE_BACKEND=postgres
 python3 -m pytest -m local_e2e -v --tb=short \
   tests/local_e2e/test_installed_stack_e2e_behavioral.py
+```
+
+---
+
+## Training Scope and the Platform Health Dashboard
+
+After training completes, `ona_train.py` writes a `lineage_manifest.json` file to the artifact store. The Platform Health dashboard (port 3000) reads this file to display training progress as "X of Y assets trained."
+
+The `unique_assets` field in that manifest must reflect the number of **assets in the training run** (i.e., the assets you passed with `--customer`), not the total number of assets in the telemetry database. If you trained a subset of assets and `unique_assets` shows the full fleet count, the dashboard denominator will be wrong.
+
+If you need to correct this after a run, update `unique_assets` in the manifest to match the number of assets actually trained, then restart the Platform Health service:
+
+```bash
+# Check the current value
+cat /var/ona/artifacts/lineage_manifest.json | python3 -m json.tool
+
+# After editing the manifest:
+sudo systemctl restart ona-platform-health
 ```
 
 ---

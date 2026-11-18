@@ -162,9 +162,8 @@ The on-prem edge stack is delivered as a licensed offline bundle, not a source r
 
 ### Step 1: Obtain your license and download the bundle
 
-1. Complete the Ona Edge purchase / entitlement flow and use the set-password link emailed by `license@asoba.co`.
-2. Sign in at https://license.asoba.co and download the entitled `ona-edge-<tag>.tar.gz` for your licensed release.
-3. Verify and load the bundle, then install the stack by following **[Edge Deployment → Deploy](/edge/deploy)**.
+1. Sign in to the license server at https://license.asoba.co with your license credentials and download the installable `ona-edge-<tag>.tar.gz` bundle for your licensed release.
+2. Verify and load the bundle, then install the stack by following **[Edge Deployment → Deploy](/edge/deploy)**.
 
 ### Step 2: Install and deploy the edge stack
 
@@ -192,6 +191,7 @@ export FORECAST_API_URL=http://localhost:8002
 export TERMINAL_API_URL=http://localhost:8001
 export AUTH_API_URL=http://localhost:8013
 # …plus any other services you use — see /edge/sdk
+```
 
 ### Step 5: Make your first call
 

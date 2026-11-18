@@ -43,6 +43,7 @@ export ANOMALY_API_URL=http://localhost:8005
 export ASSET_INTELLIGENCE_URL=http://localhost:8010
 export SOLAR_RESOURCE_URL=http://localhost:8006
 export LIST_HUAWEI_CUSTOMERS_URL=http://localhost:8007
+export PVINSIGHT_API_URL=http://localhost:8003
 ```
 
 You can also pass `mode="edge"` and endpoint URLs directly in code:
@@ -113,14 +114,15 @@ const forecast = await sdk.forecasting.getSiteForecast({
 | Python client | JavaScript client | Edge endpoint | Description |
 |---|---|---|---|
 | `client.forecasting` | `sdk.forecasting` | `FORECAST_API_URL` | LSTM/TCN forecast inference |
-| `client.terminal` | `sdk.terminal` | `TERMINAL_API_URL` | OODA workflow, assets, detections |
+| `client.terminal` | `sdk.terminal` | `TERMINAL_API_URL` | OODA workflow, assets, detections, Model Observatory (`get_model_observatory`) |
 | `client.weather` | `sdk.weather` | `WEATHER_API_URL` | Weather cache trigger |
 | `client.huawei` | `sdk.huawei` | `HUAWEI_REALTIME_URL` / `HUAWEI_HISTORICAL_URL` | Huawei inverter data |
 | `client.gap_detection` | — | `GAP_DETECTION_URL` | Python edge only; the JavaScript SDK does not expose `gapDetection` |
 | `client.standardization` | `sdk.interpolation` | `STANDARDIZATION_URL` (`INTERPOLATION_URL` on JS side) | CSV / ODS-E normalization |
 | `client.training` | — | `TRAINING_API_URL` | Python edge only; the JavaScript SDK does not expose `globalTraining` |
 | `client.auth` | — | `AUTH_API_URL` | JWT authentication |
-| `client.energy_analyst` | `sdk.energyAnalyst` | `ENERGY_ANALYST_URL` (Python env mapping; JS endpoint override required) | RAG synthesis (pvInsightService) |
+| `client.pv_insight` | `sdk.pvInsight` | `PVINSIGHT_API_URL` (defaults to port 8003 in edge mode) | Direct PV O&M anomaly synthesis via Nehanda (`POST /analyze`) |
+| ~~`client.energy_analyst`~~ | ~~`sdk.energyAnalyst`~~ | — | **Deprecated** — use `client.pv_insight` / `sdk.pvInsight` instead |
 | `client.edge_devices` | `sdk.edgeRegistry` | `EDGE_API_URL` (Python env mapping; JS endpoint override required) | Edge device registry |
 
 ### New clients available only on edge
@@ -171,6 +173,39 @@ result = client.asset_intelligence.run_all_sites()
 customers = client.list_huawei_customers.list_customers()
 ```
 
+#### PV O&M analysis (pvInsightService — port 8003)
+
+```python
+# In edge mode, PVINSIGHT_API_URL defaults to http://localhost:8003
+result = client.pv_insight.analyze(
+    detection={"customer_id": "Sibaya", "asset_id": "INV-1000000054495190", "severity_label": "critical"},
+    top_n=5,
+)
+print(result["llm_analysis"]["recommendation"])
+```
+
+```javascript
+const result = await sdk.pvInsight.analyze({
+  detection: { customer_id: 'Sibaya', asset_id: 'INV-1000000054495190', severity_label: 'critical' },
+  top_n: 5,
+});
+console.log(result.llm_analysis.recommendation);
+```
+
+#### Model Observatory
+
+```python
+obs = client.terminal.get_model_observatory(customer_id="Sibaya")
+print(obs["production_model_id"])
+for m in obs["challengers"]:
+    print(m["model_id"], "R²:", m["r2"])
+```
+
+```javascript
+const obs = await sdk.terminal.getModelObservatory({ customer_id: 'Sibaya' });
+console.log(obs.production_model_id);
+```
+
 ### Services not available on edge
 
 | Client | Reason |
@@ -201,8 +236,10 @@ Or use SSH tunneling to keep traffic local:
 ```bash
 ssh -L 8001:localhost:8001 \
     -L 8002:localhost:8002 \
+    -L 8003:localhost:8003 \
     -L 8004:localhost:8004 \
     -L 8013:localhost:8013 \
+    -L 3000:localhost:3000 \
     <username>@<device-ip>
 ```
 

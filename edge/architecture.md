@@ -9,8 +9,6 @@ parent: "Edge Deployment"
 
 The Ona Platform edge stack runs entirely on a single Ubuntu 22.04 machine. All services are Docker containers orchestrated by Docker Compose. There are no cloud dependencies — no AWS, no external APIs except for the optional Huawei FusionSolar and Visual Crossing integrations.
 
-Commands below that reference `~/platform/` are **Asoba-internal source-build tooling**. Licensed customer deployments do not need a platform checkout: install from the downloaded bundle (`load_edge_bundle.sh` + `install_edge.sh`) and use [`docker-compose.edge.yml`](https://license.asoba.co) indirectly through the installer. Do not give customers the internal build path as a supported workflow.
-
 ---
 
 ## High-Level Architecture
@@ -39,7 +37,7 @@ Commands below that reference `~/platform/` are **Asoba-internal source-build to
 | **nginx** | ona-nginx | 80 | Edge proxy + web UI |
 | **terminalApi** | ona-terminal-api | 8001 | OODA workflow, nowcast, assets, detections |
 | **forecastingApi** | ona-forecasting-api | 8002 | LSTM/TCN forecast inference |
-| **pvInsightService** | ona-pvinsight | 8003 | RAG vector search + LLM synthesis |
+| **pvInsightService** | ona-pvinsight | 8003 | Agentic retrieval loop over pgvector O&M chunks and Nehanda LLM synthesis (`POST /analyze`) |
 | **weatherCache** | ona-weather-cache | 8004 | Weather ingest and 15-min cache |
 | **anomalyModelService** | ona-anomaly-model | 8005 | JEPA world model anomaly detection |
 | **solarResourceService** | ona-solar-resource | 8006 | P50/P90 PSH yield estimation |
@@ -52,6 +50,7 @@ Commands below that reference `~/platform/` are **Asoba-internal source-build to
 | **userManagement** | ona-user-management | 8013 | Auth, RBAC, JWT, MFA |
 | **postgres** | ona-postgres | 5432 | PostgreSQL — telemetry, control, auth, RAG |
 | **redis** | ona-redis | 6379 | TTL cache, session storage |
+| **Platform Health** | Host systemd (`ona-platform-health`) | 3000 | Host hardware metrics, container health, and training run tracker |
 | **lstm-prep** | ona-lstm-prep | — | One-shot: feature engineering + sequences |
 | **lstm-train** | ona-lstm-train | — | One-shot: LSTM/TCN model training |
 | **anomaly-model-train** | ona-anomaly-model-train | — | One-shot: JEPA world model training |
@@ -93,21 +92,21 @@ The SDK's `ONA_MODE=edge` setting takes advantage of this: instead of invoking L
 
 ---
 
-## Redeploying a Single Service
+## Model Observatory
 
-```bash
-# Rebuild one service
-bash ~/platform/scripts/local/deploy_service.sh <service_directory> [compose_service_name]
+The terminal API exposes `POST /terminal/model-observatory` to surface the promoted production model and its backtest metrics from the local artifact store. The response includes the production model ID, any challenger models, and historical evaluation windows — available on edge without any cloud connectivity.
 
-# Example: rebuild forecastingApi
-bash ~/platform/scripts/local/deploy_service.sh forecastingApi forecasting-api
+```python
+obs = client.terminal.get_model_observatory(customer_id="Sibaya")
+print(obs["production_model_id"])
+# e.g. "lstm_sibaya_v3"
+for m in obs["challengers"]:
+    print(m["model_id"], "R²:", m["r2"], "nRMSE:", m["nrmse"])
 ```
 
-After a rebuild, copy shared utilities into the new container:
-
-```bash
-docker cp ~/platform/services/base/utils/control_store.py ona-forecasting-api:/app/control_store.py
-docker cp ~/platform/services/base/utils/artifact_store.py ona-forecasting-api:/app/artifact_store.py
+```javascript
+const obs = await sdk.terminal.getModelObservatory({ customer_id: 'Sibaya' });
+console.log(obs.production_model_id);
 ```
 
 ---
@@ -125,8 +124,7 @@ The training CLI automatically stops non-essential containers before ML operatio
 Manual stop before training if needed:
 
 ```bash
-docker compose -f ~/docker-compose.local.yml stop \
-  ona-pvinsight ona-anomaly-model ona-huawei-realtime ona-huawei-historical
+docker compose stop ona-pvinsight ona-anomaly-model ona-huawei-realtime ona-huawei-historical
 ```
 
 ---

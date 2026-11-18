@@ -11,8 +11,7 @@ This guide deploys the full Ona Platform stack on Ubuntu 22.04 — real-time mon
 
 The supported **customer** path is a licensed, offline edge bundle downloaded from the [Ona Edge License Portal](https://license.asoba.co). It does **not** require cloning the private `platform` repository, building from source, logging in to a container registry, or internet access on the target host after the bundle has been transferred.
 
-> **Commercial path:** sales/contract → deposit → entitlement active → one-time set-password email → sign in at https://license.asoba.co → download entitled `ona-edge-<tag>.tar.gz` → load + install on the edge host.  
-> **Internal/source path:** Asoba engineering only. If you are not running a licensed customer install, use the internal build flow in the platform repository.
+An Ona Edge license gives you access to download the installable bundle from the license portal. Sign in at https://license.asoba.co with the credentials from your license activation email, confirm your licensed release tag, and download the matching `ona-edge-<tag>.tar.gz`.
 
 ---
 
@@ -73,14 +72,9 @@ sudo apt install -y python3 python3-pip
 pip3 install psycopg bcrypt
 ```
 
-### License portal credentials
+### License credentials
 
-Edge bundles are entitlement-gated. You need:
-
-- A license portal account created through your Ona Edge purchase (Stripe checkout flow), and
-- The one-time set-password link emailed by `license@asoba.co`, or existing portal credentials.
-
-Sign in at https://license.asoba.co, confirm your entitlement shows the release tag(s) you are licensed for, and download the matching `ona-edge-<tag>.tar.gz`. Do not use `git clone`, `docker compose build`, or registry logins as the customer install path.
+Sign in at https://license.asoba.co with the credentials from your license activation email to access your download. If you have not received an activation email, contact **support@asoba.co**. Do not use `git clone`, `docker compose build`, or registry logins as the customer install path.
 
 ### API Keys
 
@@ -141,7 +135,7 @@ The installer is idempotent — safe to re-run. It performs these steps:
 | 4 | Seed auth (`admin`/`admin`) and control-plane baseline data |
 | 5 | Start all microservices |
 | 6 | Deploy Nginx edge proxy and web UI |
-| 7 | Verify key API endpoints (auth, customers, telemetry) |
+| 7 | Install Platform Health dashboard (port 3000) — soft-fail if skipped |
 
 ---
 
@@ -160,6 +154,9 @@ curl -s http://localhost:8002/health | python3 -m json.tool
 curl -s -X POST http://localhost:8004/run \
   -H 'Content-Type: application/json' \
   -d '{"mode": "forecast"}' | python3 -m json.tool
+
+# Platform Health dashboard status
+curl -s http://localhost:3000/api/status | python3 -m json.tool
 ```
 
 ### Change the default password immediately
@@ -178,7 +175,10 @@ The stack is seeded with `admin` / `admin` for first-run convenience only. Chang
 | `http://localhost/api/auth/login` | Auth endpoint |
 | `http://localhost:8001/` | terminalApi (OODA, nowcast, assets) |
 | `http://localhost:8002/health` | forecastingApi health |
+| `http://localhost:8003/health` | pvInsightService health |
 | `http://localhost:8005/` | anomalyModelService |
+| `http://localhost:3000/` | Platform Health dashboard |
+| `http://localhost:3000/api/status` | Health status probe |
 
 ### Remote access via SSH
 
@@ -192,7 +192,7 @@ ssh -L 8080:localhost:80 <username>@<device-ip>
 # Then open http://localhost:8080 in your browser
 
 # Tunnel multiple ports at once
-ssh -L 8080:localhost:80 -L 8001:localhost:8001 -L 8002:localhost:8002 <username>@<device-ip>
+ssh -L 8080:localhost:80 -L 8001:localhost:8001 -L 8002:localhost:8002 -L 3000:localhost:3000 <username>@<device-ip>
 ```
 
 ### Remote access via LAN
