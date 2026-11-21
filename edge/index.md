@@ -6,9 +6,9 @@ nav_order: 5
 
 # Edge Deployment
 
-The Ona Platform runs fully on-premise on Ubuntu 22.04 — no AWS, no internet connection required after initial setup. All services run as Docker containers on a single machine, with PostgreSQL as the data plane, a local filesystem volume for ML artifacts, and Redis for caching.
+The Ona Platform runs fully on-premise on Ubuntu 22.04 — no AWS, no internet connection required after initial setup. The core stack runs in Docker containers on a single machine, with PostgreSQL as the data plane, a local filesystem volume for ML artifacts, and Redis for caching.
 
-Edge is distributed as a licensed offline bundle. Sign in at https://license.asoba.co with your license credentials, download `ona-edge-<tag>.tar.gz`, and load/install it on an Ubuntu 22.04 host. The bundle includes all app images, the image-only compose file, SQL init helpers, the UI, and checksums. It does not require cloning a private repository, building from source, or logging in to a container registry.
+Edge is distributed as a licensed offline bundle. Sign in at https://license.asoba.co with your license credentials, download `ona-edge-<tag>.tar.gz`, and load/install it on an Ubuntu 22.04 host. The bundle includes all app images, the image-only compose file, SQL init helpers, the UI, checksums, and opt-in notebook tooling. It does not require cloning a private repository, building from source, or logging in to a container registry.
 
 This section covers everything needed to deploy, operate, and build against an edge installation.
 
@@ -37,3 +37,4 @@ This section covers everything needed to deploy, operate, and build against an e
 | [Training CLI](./training-cli) | `ona_train.py` command reference with examples |
 | [Security](./security) | Auth model, network isolation, ISO 27001 behavioral test suite |
 | [SDK Edge Mode](./sdk) | `ONA_MODE=edge`, endpoint env vars, available clients |
+| [Notebook Service](./notebooks) | JupyterLab setup, managed jobs, status and cleanup |

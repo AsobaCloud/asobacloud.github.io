@@ -99,47 +99,58 @@ The platform starts without Huawei credentials if you are not collecting from Hu
 
 ## Obtain And Verify The Bundle
 
-1. Download `ona-edge-<tag>.tar.gz` from the license portal (or transfer it by USB/`scp` for air-gapped sites).
-2. Verify its integrity before loading it:
+Download the archive and record its release tag, filename, and SHA-256 from the [license portal](https://license.asoba.co). Transfer the archive to the Ubuntu edge host. For a disconnected host, provision Docker, the Compose plugin, Python, `bcrypt`, and `psycopg` before disconnecting, or supply those packages through your offline package source.
+
+On the edge host, open Bash in the download directory. The following block prompts for the values from the portal and checks the transferred archive.
 
 ```bash
-# Use the SHA-256 value shown in the portal for your release
-echo "<sha256-from-portal>  ona-edge-<tag>.tar.gz" | sha256sum -c
+read -r -p "Licensed release tag: " EDGE_TAG
+read -r -p "Downloaded archive filename: " EDGE_ARCHIVE
+read -r -p "Portal SHA-256: " EDGE_SHA256
+printf "%s  %s\n" "$EDGE_SHA256" "$EDGE_ARCHIVE" | sha256sum -c -
 ```
 
-If verification fails, re-download the bundle from the portal. Do not load a bundle whose checksum does not match.
+Expect the archive filename followed by `OK`. If verification fails, stop and repeat the download or transfer before proceeding.
 
 ---
 
 ## Installation
 
-Transfer the bundle to the edge host, then run:
+In the same Bash session on the Ubuntu edge host, extract the verified archive, load its images, and start the stack. Use an account with Docker access and sudo privileges for host setup.
 
 ```bash
-# 1) Load all container images into the local Docker daemon
-bash load_edge_bundle.sh ./ona-edge-<tag>.tar.gz
-
-# 2) Install and start the edge stack from the image-only compose file
-bash ./ona-edge-<tag>/scripts/local/install_edge.sh ./ona-edge-<tag>
+export ONA_EDGE_TAG="$EDGE_TAG"
+EDGE_BUNDLE="$PWD/ona-edge-$ONA_EDGE_TAG"
+printf "%s  %s\n" "$EDGE_SHA256" "$EDGE_ARCHIVE" | sha256sum -c - &&
+  tar -xzf "$EDGE_ARCHIVE" &&
+  bash "$EDGE_BUNDLE/scripts/local/load_edge_bundle.sh" "$EDGE_BUNDLE" &&
+  bash "$EDGE_BUNDLE/scripts/local/install_edge.sh" "$EDGE_BUNDLE"
 ```
+
+Expect the installer to report completion. Keep the extracted directory because the running stack uses files from it. If an image is missing, verify that your tag matches the archive, then repeat the bundled load and install steps.
 
 The bundle loader verifies `SHA256SUMS` and runs `docker load -i images.tar`. The installer uses only `docker-compose.edge.yml`, starts PostgreSQL and Redis, initializes the databases, seeds `admin` / `admin`, brings up the microservices, and deploys Nginx and the web UI.
 
-The installer is idempotent — safe to re-run. It performs these steps:
+The installer performs these steps:
 
 | Step | Action |
 |---|---|
-| 1 | Preflight checks (Docker, Python, psql) |
+| 1 | Check Docker and host Python dependencies |
 | 2 | Start PostgreSQL and Redis |
 | 3 | Initialize databases (`ona_telemetry`, `ona_auth`, `ona_control`, `pvinsight`) |
 | 4 | Seed auth (`admin`/`admin`) and control-plane baseline data |
-| 5 | Start all microservices |
+| 5 | Start the default Compose services |
 | 6 | Deploy Nginx edge proxy and web UI |
-| 7 | Install Platform Health dashboard (port 3000) — soft-fail if skipped |
+| 7 | Attempt to install Platform Health on port 3000 |
+| 8 | Prepare the notebook workspace and offer opt-in instructions |
+
+Either answer to the notebook prompt leaves jobs stopped. See [Notebook Service](./notebooks) to set up JupyterLab or run a managed job.
 
 ---
 
 ## Post-Install Verification
+
+On the Ubuntu edge host, run these local checks in Bash. Expect a JWT from the login, a JSON health response from Forecasting, and a JSON status response if Platform Health was installed. If a check fails, use the troubleshooting steps below.
 
 ```bash
 # Auth — should return a JWT
@@ -149,11 +160,6 @@ curl -s -X POST http://localhost/api/auth/login \
 
 # Forecasting API health
 curl -s http://localhost:8002/health | python3 -m json.tool
-
-# Weather cache — trigger a forecast fetch
-curl -s -X POST http://localhost:8004/run \
-  -H 'Content-Type: application/json' \
-  -d '{"mode": "forecast"}' | python3 -m json.tool
 
 # Platform Health dashboard status
 curl -s http://localhost:3000/api/status | python3 -m json.tool
@@ -182,18 +188,25 @@ The stack is seeded with `admin` / `admin` for first-run convenience only. Chang
 
 ### Remote access via SSH
 
+On the Ubuntu edge host, use a Bash session with sudo access to install and start SSH. For an offline host, provision the SSH package before disconnecting.
+
 ```bash
-# Enable SSH on the edge device
 sudo apt install -y openssh-server
-sudo systemctl enable ssh && sudo systemctl start ssh
-
-# Tunnel the web UI from a remote machine
-ssh -L 8080:localhost:80 <username>@<device-ip>
-# Then open http://localhost:8080 in your browser
-
-# Tunnel multiple ports at once
-ssh -L 8080:localhost:80 -L 8001:localhost:8001 -L 8002:localhost:8002 -L 3000:localhost:3000 <username>@<device-ip>
+sudo systemctl enable --now ssh
+systemctl is-active ssh
 ```
+
+Expect `active`. If SSH fails to start, check `systemctl status ssh` on the edge host.
+
+On the workstation, open a terminal to forward the web UI. Enter the SSH username and address for the edge host.
+
+```bash
+read -r -p "Edge SSH username: " EDGE_USER
+read -r -p "Edge host address: " EDGE_HOST
+ssh -N -L 8080:127.0.0.1:80 "${EDGE_USER}@${EDGE_HOST}"
+```
+
+The tunnel occupies this terminal. Leave it open and visit `http://127.0.0.1:8080` in your workstation browser. If the connection fails, check SSH access to the edge host and confirm that local port 8080 is free.
 
 ### Remote access via LAN
 
@@ -207,7 +220,7 @@ Then open `http://<device-ip>/` from any machine on the same LAN.
 
 ### WAN access via jump host
 
-```
+```sshconfig
 # ~/.ssh/config on your remote machine
 Host edge-device
     HostName 127.0.0.1
@@ -227,8 +240,8 @@ For production WAN access, consider WireGuard VPN or reverse SSH tunnel rather t
 | Symptom | Likely cause | Action |
 |---|---|---|
 | Bundle SHA-256 verification fails | Corrupt download or partial transfer | Re-download from the portal; compare the portal checksum |
-| `missing image asoba/ona-edge-…` on compose up | Bundle load skipped or wrong tag | Re-run `load_edge_bundle.sh`; confirm with `docker images \| grep asoba/ona-edge` |
-| Auth login returns no token | `userManagement` not healthy | Check `docker logs ona-user-management`; confirm port 8013 and Nginx |
+| `missing image asoba/ona-edge-…` on compose up | Bundle load skipped or wrong tag | Repeat the bundle load step with the matching release tag |
+| Auth login returns no token | `userManagement` not healthy | Check the authentication service logs and Nginx |
 | Support asks for `git clone` | Wrong playbook | Redirect to this bundle-only path and the license portal |
 
 ---

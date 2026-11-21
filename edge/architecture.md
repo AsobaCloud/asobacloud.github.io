@@ -7,7 +7,7 @@ parent: "Edge Deployment"
 
 # Edge Architecture
 
-The Ona Platform edge stack runs entirely on a single Ubuntu 22.04 machine. All services are Docker containers orchestrated by Docker Compose. There are no cloud dependencies — no AWS, no external APIs except for the optional Huawei FusionSolar and Visual Crossing integrations.
+The Ona Platform edge stack runs entirely on a single Ubuntu 22.04 machine. Docker Compose runs the core stack. Platform Health and optional interactive JupyterLab run as host systemd services. There are no cloud dependencies — no AWS, no external APIs except for the optional Huawei FusionSolar and Visual Crossing integrations.
 
 ---
 
@@ -30,6 +30,8 @@ The Ona Platform edge stack runs entirely on a single Ubuntu 22.04 machine. All 
 
 ---
 
+The diagram shows the core Compose data plane. The opt-in notebook runner also runs in Compose and writes status to the host-mounted workspace. Host services provide interactive authoring through JupyterLab and display notebook status through Platform Health. See [Notebook Service](./notebooks) for the operator procedure.
+
 ## Service Reference
 
 | Service | Container | Port | Role |
@@ -50,10 +52,12 @@ The Ona Platform edge stack runs entirely on a single Ubuntu 22.04 machine. All 
 | **userManagement** | ona-user-management | 8013 | Auth, RBAC, JWT, MFA |
 | **postgres** | ona-postgres | 5432 | PostgreSQL — telemetry, control, auth, RAG |
 | **redis** | ona-redis | 6379 | TTL cache, session storage |
-| **Platform Health** | Host systemd (`ona-platform-health`) | 3000 | Host hardware metrics, container health, and training run tracker |
+| **Platform Health** | Host systemd (`ona-platform-health`) | 3000 | Host hardware metrics, container health, training runs, and managed notebook status |
 | **lstm-prep** | ona-lstm-prep | — | One-shot: feature engineering + sequences |
 | **lstm-train** | ona-lstm-train | — | One-shot: LSTM/TCN model training |
 | **anomaly-model-train** | ona-anomaly-model-train | — | One-shot: JEPA world model training |
+| **notebook-execution** | ona-notebook-execution | — | Opt-in, one-shot notebook runner |
+| **JupyterLab** | Host systemd | 8888 (loopback) | Optional interactive notebook authoring |
 
 `lstm-prep`, `lstm-train`, and `anomaly-model-train` are started with `--profile ml-train`. They run to completion and exit.
 
@@ -78,15 +82,9 @@ Shared utility modules (`control_store.py`, `telemetry_store.py`, `artifact_stor
 
 On AWS cloud the platform services run as Lambda functions. On edge, each Lambda handler is wrapped in a lightweight FastAPI `server.py` that exposes it as an HTTP service on a fixed port:
 
-```
-Lambda handler (app.py)  ←  same code in both environments
-        ↓
-FastAPI server.py wrapper (edge only)
-        ↓
-Uvicorn HTTP server on localhost:PORT
-```
+![Uvicorn passes an HTTP request to the FastAPI wrapper, which builds a proxy event for the shared Lambda handler.]({{ '/assets/images/edge-fastapi-wrapper.svg' | relative_url }})
 
-The wrapper translates HTTP requests into the API Gateway proxy event format the Lambda handler expects. There is no separate edge version of any service.
+Uvicorn serves the FastAPI wrapper. The wrapper translates HTTP requests into the API Gateway proxy event format and calls the shared Lambda handler in `app.py`.
 
 The SDK's `ONA_MODE=edge` setting takes advantage of this: instead of invoking Lambda via boto3, the SDK sends HTTP POST requests directly to the service ports. See [SDK Edge Mode](./sdk) for details.
 
