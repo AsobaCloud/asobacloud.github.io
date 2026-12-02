@@ -9,7 +9,6 @@ nav_order: 1
   <p class="hero-subtitle">Typed client libraries for Python and JavaScript, built for the Ona Intelligence Layer — energy forecasting, fault detection, inverter telemetry, and O&amp;M intelligence for solar, wind, and battery storage assets.</p>
   <div class="quick-start-section">
     <a href="#ona-pricing-modal" class="quick-start-button ona-pricing-trigger" onclick="openOnaPricingModal(); return false;">Get Started →</a>
-    <p class="quick-start-subtext">New here? Contact <a href="mailto:support@asoba.co">support@asoba.co</a> for an API key first.</p>
   </div>
 </div>
 
